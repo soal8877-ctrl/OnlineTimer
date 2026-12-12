@@ -16,6 +16,8 @@ interface State {
 const CIRCLE_R = 45;
 const CIRCLE_LEN = 2 * Math.PI * CIRCLE_R;
 const TICK_MS = 50;
+const DEFAULT_PAGE_TITLE = "Онлайн таймер";
+const TIMER_NAME_STORAGE_KEY = "online-timer-name";
 
 const PRESETS: { label: string; minutes: number; seconds?: number }[] = [
   { label: "1 мин", minutes: 1 },
@@ -51,6 +53,8 @@ let elTimerLabel: HTMLSpanElement;
 let elInputHours: HTMLInputElement;
 let elInputMinutes: HTMLInputElement;
 let elInputSeconds: HTMLInputElement;
+let elTimerNameField: HTMLDivElement;
+let elTimerName: HTMLInputElement;
 let elTimeInputs: HTMLDivElement;
 let elPresetsSection: HTMLElement;
 let elPresetButtons: HTMLButtonElement[];
@@ -266,17 +270,27 @@ function progressOffset(): number {
   return CIRCLE_LEN * (1 - ratio);
 }
 
+function updatePageTitle(displayText: string): void {
+  if (state.mode !== "timer") {
+    document.title = DEFAULT_PAGE_TITLE;
+    return;
+  }
+  const name = elTimerName.value.trim();
+  document.title = name
+    ? `${displayText} — ${name} — ${DEFAULT_PAGE_TITLE}`
+    : `${displayText} — ${DEFAULT_PAGE_TITLE}`;
+}
+
 function updateDisplay(): void {
   const displayMs = state.mode === "timer" ? state.remainingMs : state.elapsedMs;
   const parts = msToParts(displayMs);
   const showHours = parts.h > 0 || (state.mode === "timer" && state.totalMs >= 3600000);
 
-  elTimeDigits.textContent = formatDisplay(
-    displayMs,
-    showHours,
-    state.mode === "stopwatch"
-  );
+  const displayText = formatDisplay(displayMs, showHours, state.mode === "stopwatch");
+  elTimeDigits.textContent = displayText;
   elTimeDigits.classList.toggle("finished", state.finished);
+
+  updatePageTitle(displayText);
 
   elTimerLabel.textContent = state.finished ? "Готово" : state.running ? "Идёт" : "Пауза";
 
@@ -304,6 +318,7 @@ function updateControls(): void {
   elTabStopwatch.classList.toggle("active", !timerOnly);
   elTabStopwatch.setAttribute("aria-selected", String(!timerOnly));
 
+  elTimerNameField.classList.toggle("hidden", !timerOnly);
   elTimeInputs.classList.toggle("hidden", !timerOnly);
   elPresetsSection.classList.toggle("hidden", !timerOnly);
   elTimerRingWrap.classList.toggle("mode-stopwatch", !timerOnly);
@@ -355,6 +370,18 @@ function mount(): void {
         </div>
       </div>
 
+      <div class="timer-name-field" id="timer-name-field">
+        <label for="timer-name" class="visually-hidden">Название таймера</label>
+        <input
+          type="text"
+          id="timer-name"
+          class="timer-name-input"
+          placeholder="Название:"
+          maxlength="80"
+          autocomplete="off"
+        />
+      </div>
+
       <div class="time-inputs" id="time-inputs">
         <div class="time-input-group">
           <label for="input-hours">Часы</label>
@@ -397,6 +424,8 @@ function mount(): void {
   elInputHours = document.getElementById("input-hours") as HTMLInputElement;
   elInputMinutes = document.getElementById("input-minutes") as HTMLInputElement;
   elInputSeconds = document.getElementById("input-seconds") as HTMLInputElement;
+  elTimerNameField = document.getElementById("timer-name-field") as HTMLDivElement;
+  elTimerName = document.getElementById("timer-name") as HTMLInputElement;
   elTimeInputs = document.getElementById("time-inputs") as HTMLDivElement;
   elPresetsSection = document.getElementById("presets") as HTMLElement;
   elBtnStart = document.getElementById("btn-start") as HTMLButtonElement;
@@ -407,6 +436,18 @@ function mount(): void {
   elPresetButtons = Array.from(
     document.querySelectorAll<HTMLButtonElement>("#presets-grid .preset-btn")
   );
+
+  const savedName = localStorage.getItem(TIMER_NAME_STORAGE_KEY);
+  if (savedName !== null) {
+    elTimerName.value = savedName;
+  }
+  elTimerName.addEventListener("input", () => {
+    localStorage.setItem(TIMER_NAME_STORAGE_KEY, elTimerName.value);
+    const displayMs = state.mode === "timer" ? state.remainingMs : state.elapsedMs;
+    const parts = msToParts(displayMs);
+    const showHours = parts.h > 0 || (state.mode === "timer" && state.totalMs >= 3600000);
+    updatePageTitle(formatDisplay(displayMs, showHours, state.mode === "stopwatch"));
+  });
 
   elTabTimer.addEventListener("click", () => setMode("timer"));
   elTabStopwatch.addEventListener("click", () => setMode("stopwatch"));
